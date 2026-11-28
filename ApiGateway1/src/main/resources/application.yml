@@ -1,0 +1,39 @@
+server:
+  port: 8086
+spring:
+  application:
+    name: ApiGateway1
+  cloud:
+    gateway:
+      globalcors:
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "http://localhost:5173"
+            allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+            allowedHeaders: "*"
+      routes:
+        - id: auth-service
+          uri: lb://auth-service
+          predicates: [Path=/api/auth/**]
+        - id: job-service
+          uri: lb://job-service
+          predicates: [Path=/api/jobs/**]
+        - id: application-service
+          uri: lb://application-service
+          predicates: [Path=/api/applications/**]
+        - id: recruitment-service
+          uri: lb://recruitment-service
+          predicates: [Path=/api/recruitment/**]
+        - id: profile-service
+          uri: lb://profile-service
+          predicates: [Path=/api/profiles/**]
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
