@@ -2,6 +2,7 @@ package com.talentsync.authservice1;
 
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.emptyOrNullString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,6 +37,19 @@ class AuthControllerTest {
 
     @Autowired
     private JwtDecoder jwtDecoder;
+
+    @Test
+    void servesSwaggerDocumentationWithoutAuthentication() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openapi").exists());
+        mvc.perform(get("/v3/api-docs.yaml"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/swagger-ui/index.html"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/auth/private"))
+                .andExpect(status().isForbidden());
+    }
 
     @Test
     void registersHashesPasswordsAndIssuesSignedJwtOnLogin() throws Exception {

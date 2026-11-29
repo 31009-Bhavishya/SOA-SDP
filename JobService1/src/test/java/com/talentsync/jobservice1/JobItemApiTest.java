@@ -37,6 +37,21 @@ class JobItemApiTest {
     private JobItemRepository repository;
 
     @Test
+    void servesSwaggerDocumentationWithoutAuthenticationAndKeepsJobCreationProtected() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openapi").exists());
+        mvc.perform(get("/v3/api-docs.yaml"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/swagger-ui/index.html"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/jobs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void searchesAndManagesJobsThroughTheRestApi() throws Exception {
         mvc.perform(get("/api/jobs").param("q", "java"))
                 .andExpect(status().isOk())
@@ -110,6 +125,36 @@ class JobItemApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"Incomplete\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void preservesRecruiterNameWhenUpdatingAListingWithoutOne() throws Exception {
+        String initialJob = """
+                {"title":"Owned Role","companyName":"Sample Company",
+                 "description":"A valid role.","location":"Remote",
+                 "recruiterName":"Morgan Recruiter"}
+                """;
+        String update = """
+                {"title":"Updated Owned Role","companyName":"Sample Company",
+                 "description":"An updated role.","location":"Remote"}
+                """;
+
+        String created = mvc.perform(post("/api/jobs")
+                        .with(recruiter("owner@example.test"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(initialJob))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long id = new com.fasterxml.jackson.databind.ObjectMapper().readTree(created).get("id").asLong();
+
+        mvc.perform(put("/api/jobs/{id}", id)
+                        .with(recruiter("owner@example.test"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(update))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recruiterName").value("Morgan Recruiter"));
     }
 
     @Test

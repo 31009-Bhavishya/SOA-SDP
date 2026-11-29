@@ -121,3 +121,18 @@ The React client is served by Vite on port 5173 and calls the API Gateway. It su
 ## Build and tests
 
 Run `mvn test` from each service folder. Run `npm run build` from `frontend`. The service tests use an isolated H2 database and do not require resetting the MySQL schemas.
+
+## Docker deployment
+
+The root `docker-compose.yml` runs MySQL, Eureka, all six Spring Boot services, the Gateway, and the production React frontend. Copy `.env.example` to `.env`, replace the placeholder values (especially the database passwords and shared `JWT_SECRET`), then run:
+
+```powershell
+docker compose config
+docker compose build
+docker compose up -d
+docker compose ps
+```
+
+The MySQL data is kept in the named `mysql_data` volume. Do not use `docker compose down -v` unless you intend to delete that data. See [DOCKER_DEPLOYMENT.md](./DOCKER_DEPLOYMENT.md) for configuration, verification, restart, and troubleshooting details, and [TESTING.md](./TESTING.md) for the full backend/frontend test commands.
+
+GitHub Actions runs each Maven module's tests, builds the frontend, validates Compose, and builds container images without publishing them.

@@ -5,13 +5,6 @@ spring:
     name: ApiGateway1
   cloud:
     gateway:
-      globalcors:
-        add-to-simple-url-handler-mapping: true
-        cors-configurations:
-          '[/**]':
-            allowedOrigins: "http://localhost:5173"
-            allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
-            allowedHeaders: "*"
       routes:
         - id: auth-service
           uri: lb://auth-service
@@ -31,7 +24,7 @@ spring:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: "${EUREKA_URL:http://localhost:8761/eureka/}"
 management:
   endpoints:
     web:

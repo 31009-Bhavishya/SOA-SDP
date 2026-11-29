@@ -115,8 +115,9 @@ public class JobItemController {
         job.salaryMax = update.salaryMax;
         job.openings = update.openings;
         job.applicationDeadline = update.applicationDeadline;
-        job.recruiterName = update.recruiterName;
-        job.recruiterName = hasText(update.recruiterName) ? update.recruiterName : job.recruiterName;
+        if (hasText(update.recruiterName)) {
+            job.recruiterName = update.recruiterName;
+        }
         job.category = update.category;
         return ResponseEntity.ok(repo.save(job));
     }

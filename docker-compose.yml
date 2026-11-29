@@ -1,0 +1,188 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-talentsync_auth}
+      MYSQL_USER: ${MYSQL_USER:-talentsync_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    ports:
+      - "${MYSQL_HOST_PORT:-3307}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+      - ./database/10-grant-app-user.sh:/docker-entrypoint-initdb.d/10-grant-app-user.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping --host=localhost --user=root --password=\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - talentsync
+
+  eureka-server:
+    build:
+      context: .
+      dockerfile: EurekaServer1/Dockerfile
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8761/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - talentsync
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: AuthService1/Dockerfile
+    environment: &service-environment
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-talentsync_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - talentsync
+
+  job-service:
+    build:
+      context: .
+      dockerfile: JobService1/Dockerfile
+    environment: *service-environment
+    ports:
+      - "8082:8082"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - talentsync
+
+  application-service:
+    build:
+      context: .
+      dockerfile: ApplicationService1/Dockerfile
+    environment: *service-environment
+    ports:
+      - "8083:8083"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      job-service:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - talentsync
+
+  recruitment-service:
+    build:
+      context: .
+      dockerfile: RecruitmentService1/Dockerfile
+    environment:
+      <<: *service-environment
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_SMTP_STARTTLS_ENABLE: ${MAIL_SMTP_STARTTLS_ENABLE:-true}
+    ports:
+      - "8084:8084"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      application-service:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - talentsync
+
+  profile-service:
+    build:
+      context: .
+      dockerfile: ProfileService1/Dockerfile
+    environment: *service-environment
+    ports:
+      - "8085:8085"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - talentsync
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: ApiGateway1/Dockerfile
+    environment:
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      CORS_ALLOWED_ORIGIN_1: ${CORS_ALLOWED_ORIGIN_1:-http://localhost:5173}
+      CORS_ALLOWED_ORIGIN_2: ${CORS_ALLOWED_ORIGIN_2:-http://localhost:5174}
+      CORS_ALLOWED_ORIGIN_3: ${CORS_ALLOWED_ORIGIN_3:-http://127.0.0.1:5173}
+      CORS_ALLOWED_ORIGIN_4: ${CORS_ALLOWED_ORIGIN_4:-http://127.0.0.1:5174}
+    ports:
+      - "8086:8086"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      job-service:
+        condition: service_healthy
+      application-service:
+        condition: service_healthy
+      recruitment-service:
+        condition: service_healthy
+      profile-service:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - talentsync
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${FRONTEND_API_BASE_URL:-http://localhost:8086}
+    ports:
+      - "5173:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - talentsync
+
+networks:
+  talentsync:
+    driver: bridge
+
+volumes:
+  mysql_data:
